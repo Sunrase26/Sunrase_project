@@ -1,0 +1,27 @@
+{
+  "dataset_path": "data/customer_churn.csv",
+  "target_column": "churn",
+  "numeric_features": [
+    "tenure_months",
+    "monthly_charges",
+    "total_charges",
+    "support_tickets_90d",
+    "avg_weekly_usage_hours",
+    "num_active_services"
+  ],
+  "categorical_features": [
+    "contract_type",
+    "payment_method",
+    "internet_service",
+    "paperless_billing"
+  ],
+  "test_size": 0.2,
+  "cv_folds": 5,
+  "random_seed": 42,
+  "primary_metric": "roc_auc",
+  "quality_gate": {
+    "min_roc_auc": 0.78,
+    "min_margin_over_dummy": 0.20,
+    "max_p_value_vs_dummy": 0.01
+  }
+}

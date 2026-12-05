@@ -1,0 +1,100 @@
+name: 02 - Project CI
+
+on:
+  workflow_dispatch:
+    inputs:
+      cv_folds:
+        description: "Number of StratifiedKFold cross-validation folds (2..20)"
+        required: false
+        default: "5"
+        type: string
+      test_size:
+        description: "Held-out stratified test split ratio (0.05..0.5)"
+        required: false
+        default: "0.2"
+        type: string
+  push:
+    branches:
+      - main
+    paths-ignore:
+      - "README.md"
+      - "SUBMISSION.md"
+      - "AI_MODELS.md"
+
+permissions:
+  contents: write
+
+jobs:
+  project_pipeline:
+    name: Train, Compare & Publish ML Report
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+          cache-dependency-path: requirements.txt
+
+      - name: Install runtime dependencies and package
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          pip install --no-deps -e .
+
+      - name: Run ML model comparison CLI pipeline
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_CV_FOLDS: ${{ inputs.cv_folds }}
+          INPUT_TEST_SIZE: ${{ inputs.test_size }}
+          COMMIT_SHA: ${{ github.sha }}
+        run: |
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            echo "[PROJECT] Trigger: workflow_dispatch (cv_folds=$INPUT_CV_FOLDS, test_size=$INPUT_TEST_SIZE)"
+            python -m churn_ml.cli run \
+              --config configs/experiment.json \
+              --output-dir outputs \
+              --cv-folds "$INPUT_CV_FOLDS" \
+              --test-size "$INPUT_TEST_SIZE" \
+              --git-commit "$COMMIT_SHA"
+          else
+            echo "[PROJECT] Trigger: $EVENT_NAME (using defaults from configs/experiment.json)"
+            python -m churn_ml.cli run \
+              --config configs/experiment.json \
+              --output-dir outputs \
+              --git-commit "$COMMIT_SHA"
+          fi
+
+      - name: Verify outputs and write GitHub Step Summary
+        env:
+          COMMIT_SHA: ${{ github.sha }}
+        run: |
+          python scripts/ci_summary.py \
+            --output-dir outputs \
+            --expected-sha "$COMMIT_SHA" \
+            --notes-out "${RUNNER_TEMP}/release_notes.md"
+
+      - name: Upload outputs as workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: churn-ml-outputs-run-${{ github.run_number }}-${{ github.run_attempt }}
+          path: outputs/
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Publish outputs to GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: ci-report-run-${{ github.run_number }}-${{ github.run_attempt }}
+        run: |
+          gh release create "$RELEASE_TAG" \
+            outputs/report.html \
+            outputs/metrics.json \
+            outputs/best_model.joblib \
+            --target "${{ github.sha }}" \
+            --title "Churn ML Benchmark Report (Run #${{ github.run_number }}.${{ github.run_attempt }})" \
+            --notes-file "${RUNNER_TEMP}/release_notes.md"

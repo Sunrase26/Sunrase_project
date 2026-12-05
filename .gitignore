@@ -1,12 +1,17 @@
-# Примеры; дополните правилами для своего языка и проекта.
 .env
 .env.*
 !.env.example
 __pycache__/
 .pytest_cache/
 .ruff_cache/
-node_modules/
+.mypy_cache/
+.venv/
+venv/
+*.pyc
+*.pyo
+*.egg-info/
 dist/
 build/
-*.pyc
+outputs/
+*.joblib
 .DS_Store
